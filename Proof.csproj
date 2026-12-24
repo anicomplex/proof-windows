@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>交稿Proof</AssemblyName>
+    <RootNamespace>Proof</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>交稿 Proof</Product>
+    <Description>交稿 Proof：正式提交前的文档检查与辅助修复</Description>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <TieredPGO>true</TieredPGO>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);CA1416;WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="UI/**/*.xaml" />
+    <Compile Include="*.cs;Core/**/*.cs;Layout/**/*.cs;UI/**/*.cs" />
+    <EmbeddedResource Include="Assets/samples/*" LogicalName="samples/%(Filename)%(Extension)" />
+    <Using Include="System.IO" /><Using Include="System.Net.Http" /><PackageReference Include="bblanchon.PDFium.Win32" Version="*" />
+  </ItemGroup>
+</Project>

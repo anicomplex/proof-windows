@@ -1,0 +1,16 @@
+# 编译输出
+bin/
+obj/
+publish/
+dist/
+*.user
+.vs/
+# 依赖包
+node_modules/
+# 不应入库的内容
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+*.log
