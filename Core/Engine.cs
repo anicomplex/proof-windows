@@ -68,7 +68,7 @@ public static class Scoring
     /// <summary>如实列出没有检查到的内容</summary>
     public static List<Skipped> Unchecked(Doc d, Scheme s, bool hasRef, bool ai, string? model, bool converted)
     {
-        var l = new List<Skipped>(d.Skipped); if (d.Images > 0) l.Add(new("图片中的文字", $"{d.Images} 张图片未识别内容")); if (d.Kind == Kind.Pdf) l.Add(new("字体、字号、行距等版式", "PDF 不保留这些设置，请检查原始文档"));
+        var l = new List<Skipped>(d.Skipped); if (d.Images > 0) l.Add(new("图片中的文字", $"{d.Images} 张图片未识别内容")); if (d.Kind == Kind.Pdf) l.Add(new("字体、字号、行距等版式", "PDF 不保留这些设置，请检查原始文档")); if (d.Kind == Kind.Pdf && d.Tables.Count == 0 && d.Paras.Count > 0) l.Add(new("表格中的合计与空白", "PDF 不保留表格结构，未核对分项合计与空白单元格"));
         if (!hasRef) l.Add(new("附件完整性", "未提供通知文件，无法核对附件清单")); if (!ai) l.Add(new("AI 辅助语义检查", "已由您关闭")); else if (model == null) l.Add(new("语义模型检查", "未检测到本机模型，仅完成相似内容比对")); l.Add(new("签字与盖章", "需在签署后人工核对")); if (converted) l.Add(new("旧版格式特有内容", "已在内存中转换后检查，宏与特殊对象可能未包含"));
         int off = Rules.All.Count(r => !s.Is(r)); if (off > 0) l.Add(new($"方案中关闭的 {off} 项规则", $"“{s.Name}”未启用")); return l;
     }

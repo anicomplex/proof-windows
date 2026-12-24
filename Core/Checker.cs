@@ -30,7 +30,7 @@ public sealed partial class Checker
         {
             var t = p.Full.Trim(); if (p.Region == "head") continue;
             if (p.Outline == 0 && p.Cell == null && p.Region == "body" && t.Length is > 1 and <= 40 && !"。；，;,：".Contains(t[^1]) && d.Kind != Kind.Xlsx)
-                p.Outline = H1.IsMatch(t) || Hc.IsMatch(t) ? 1 : H2.IsMatch(t) && t.Length <= 26 && !t.Contains('，') ? 2 : Hn.Match(t) is { Success: true } m && t.Length <= 30 && (p.Runs.Any(r => r.F.B) || d.Kind == Kind.Pdf && !t.Contains('，')) ? Math.Min(4, m.Groups[1].Value.Count(c => c == '.') + 1) : 0;
+                p.Outline = H1.IsMatch(t) || Hc.IsMatch(t) ? 1 : H2.IsMatch(t) && t.Length <= 26 && !t.Contains('，') ? 2 : Hn.Match(t) is { Success: true } m && t.Length <= 30 && t.Any(c => c is >= '\u4e00' and <= '\u9fa5' || c == ' ') && !Regex.IsMatch(t, @"^10\.\d{4}|doi", RegexOptions.IgnoreCase) && (p.Runs.Any(r => r.F.B) || d.Kind == Kind.Pdf && !t.Contains('，')) ? Math.Min(4, m.Groups[1].Value.Count(c => c == '.') + 1) : 0;
             if (p.Outline > 0 && p.Cell == null) { sec = Cn.Clip(Regex.Replace(t, @"^([一二三四五六七八九十]+、|[（(][一二三四五六七八九十\d]+[）)]|\d+(\.\d+)*[\s　.、]*|第.{1,3}章\s*)", ""), 14); cap = ""; }
             else if (p.Cell == null) cap = Caption.Match(t) is { Success: true } c && c.Groups[1].Value == "表" ? $"表 {c.Groups[2].Value}" : p.Text.Trim() == "" || Regex.IsMatch(t, "^单位[：:]") ? cap : "";
             if (p.Cell is { } ce) { var tb = ce.Row.Table; if (!tables.TryGetValue(tb, out var known)) continue; if (known == null) { tables[tb] = known = cap != "" ? cap : sec; tb.Caption = cap == "" ? null : cap; tb.Section = known; cap = ""; } p.Section = known; } else p.Section = sec;
@@ -182,7 +182,7 @@ public sealed partial class Checker
             var hit = new List<(string L, Cell C)>(); bool data = t.Rows.Count >= 3 && t.Rows[0].Cells.Count >= 3 && t.Rows[0].Cells.All(c => c.Text != "" && c.Text.Length <= 14) && t.Rows.Skip(1).Count(r => r.Cells.Count == t.Rows[0].Cells.Count) >= t.Rows.Count / 2 && !(t.Rows[0].Cells.Count % 2 == 0 && t.Rows.Count(r => r.Cells.Count > 1 && KnownLabel.IsMatch(r.Cells[0].Text)) > t.Rows.Count / 2);
             if (data)
             {
-                foreach (var h in t.Rows[0].Cells) { if (Optional.IsMatch(h.Text)) continue; var col = t.Rows.Skip(1).Where(r => r.Cells.Any(c => c.Text != "") && r.Cells.Count == t.Rows[0].Cells.Count).Select(r => r.Cells.FirstOrDefault(c => c.Col == h.Col)).OfType<Cell>().Where(c => !c.Merged).ToList(); var em = col.Where(c => c.Text == "" && !c.Row.Cells.Any(x => Regex.IsMatch(x.Text, "合\\s*计|总\\s*计"))).ToList(); if (em.Count > 0 && col.Count >= 4 && em.Count <= col.Count * .25) hit.AddRange(em.Select(c => (h.Text, c))); }
+                foreach (var h in t.Rows[0].Cells) { if (Optional.IsMatch(h.Text)) continue; var col = t.Rows.Skip(1).TakeWhile(r => d.Kind != Kind.Xlsx || r.Cells.Any(c => c.Text != "")).Where(r => r.Cells.Count(c => c.Text != "") * 2 > r.Cells.Count && r.Cells.Count == t.Rows[0].Cells.Count).Select(r => r.Cells.FirstOrDefault(c => c.Col == h.Col)).OfType<Cell>().Where(c => !c.Merged).ToList(); var em = col.Where(c => c.Text == "" && !c.Row.Cells.Any(x => Regex.IsMatch(x.Text, "合\\s*计|总\\s*计"))).ToList(); if (em.Count > 0 && col.Count >= 4 && em.Count <= col.Count * .25) hit.AddRange(em.Select(c => (h.Text, c))); }
             }
             else if (d.Kind != Kind.Xlsx || t.Rows.Count <= 60)
             {

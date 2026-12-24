@@ -142,7 +142,9 @@ public sealed partial class Checker
     }
     IEnumerable<Issue> RefNo()
     {
-        var list = live.Where(p => refs.Contains(p.Id) && p.Cell == null).Select(p => (P: p, M: Regex.Match(p.Full.TrimStart(), @"^[\[［【](\d+)[\]］】]|^(\d+)[.、．]\s"))).Where(x => x.M.Success).Select(x => (x.P, N: int.Parse(x.M.Groups[1].Success ? x.M.Groups[1].Value : x.M.Groups[2].Value), L: x.M.Value.Trim())).ToList(); if (list.Count < 2) yield break;
+        var list = live.Where(p => refs.Contains(p.Id) && p.Cell == null).Select(p => (P: p, M: Regex.Match(p.Full.TrimStart(), @"^[\[［【](\d+)[\]］】]|^(\d+)[.、．]\s"))).Where(x => x.M.Success).Select(x => (x.P, N: int.Parse(x.M.Groups[1].Success ? x.M.Groups[1].Value : x.M.Groups[2].Value), L: x.M.Value.Trim())).ToList();
+        // 同一份列表只有一种编号写法；换行后以“6026.”之类页码开头的行不是编号
+        static bool Sq(string l) => l[0] is '[' or '［' or '【'; int sq = list.Count(x => Sq(x.L)); bool br = sq >= 2 || sq * 2 >= list.Count; list = list.Where(x => Sq(x.L) == br && (br || x.N <= list.Count + 10)).ToList(); if (list.Count < 2) yield break;
         Quote RQ(Para p, string lab) { int a = p.Text.IndexOf(lab); return new() { Loc = a >= 0 ? new(p.Id, a, a + lab.Length) : new(p.Id, 0, Math.Min(12, p.Text.Length)), Text = Cn.Clip(p.Full, 40), Hit = lab, Tail = "参考文献" }; }
         for (int i = 1; i < list.Count; i++) if (list[i].N != list[i - 1].N + 1) { var (a, b) = (list[i - 1], list[i]); bool gap = b.N > a.N; var ms = gap ? string.Join("、", Enumerable.Range(a.N + 1, Math.Min(5, b.N - a.N - 1)).Select(n => $"[{n}]")) : ""; var q = RQ(b.P, b.L); q.Text = $"{Cn.Clip(a.P.Full, 22)} → {Cn.Clip(b.P.Full, 22)}"; yield return New("refno", StepId.Number, Sev.Advice, gap ? "参考文献编号不连续" : "参考文献编号重复或倒序", gap ? $"编号从 {a.L} 直接跳到 {b.L}，缺少 {ms}。可能删除文献后没有重新编号，也可能漏列了文献。" : $"编号 {a.L} 之后是 {b.L}。", "请核对正文引用，确认是漏列文献还是仅需重新编号。", "学术规范：参考文献编号应连续", FixMode.Manual, q); }
         var cite = new Dictionary<int, (Para P, Match M)>(); foreach (var p in text) foreach (Match m in Regex.Matches(p.Text, @"[\[［](\d{1,3}(?:\s*[,，、\-–—~～]\s*\d{1,3})*)[\]］]")) { int? prev = null; bool rng = false; foreach (Match t in Regex.Matches(m.Groups[1].Value, @"\d+|[^\d\s]")) { if (!char.IsDigit(t.Value[0])) { rng = "-–—~～".Contains(t.Value[0]); continue; } int n = int.Parse(t.Value); for (int z = rng && prev is { } q && n - q < 60 ? q + 1 : n; z <= n; z++) cite.TryAdd(z, (p, m)); prev = n; rng = false; } }
@@ -184,16 +186,22 @@ public sealed partial class Checker
     static readonly Regex Norm = new(@"[^\u4e00-\u9fa5A-Za-z0-9]+");
     static Dictionary<string, int> Grams(string t) { t = Norm.Replace(t, ""); var g = new Dictionary<string, int>(); for (int i = 0; i + 1 < t.Length; i++) { var k = t.Substring(i, 2); g[k] = g.GetValueOrDefault(k) + 1; } return g; }
     public static double Similar(string a, string b) { var (x, y) = (Grams(a), Grams(b)); int c = x.Sum(k => Math.Min(k.Value, y.GetValueOrDefault(k.Key))); return 2.0 * c / Math.Max(1, x.Values.Sum() + y.Values.Sum()); }
+    static long[] Keys(string t) => [.. Grams(t).SelectMany(g => Enumerable.Range(0, g.Value).Select(k => (long)g.Key[0] << 32 | (long)g.Key[1] << 16 | (uint)Math.Min(k, 65535))).Order()];
+    static int Common(long[] a, long[] b) { int i = 0, j = 0, c = 0; while (i < a.Length && j < b.Length) if (a[i] == b[j]) { c++; i++; j++; } else if (a[i] < b[j]) i++; else j++; return c; }
     IEnumerable<Issue> Dup()
     {
-        var su = new List<(Para P, int A, int B, string T, Dictionary<string, int> G, int N)>(); foreach (var p in text.Where(p => p.Cell == null && p.Outline == 0 && p.Region != "note")) foreach (Match m in Regex.Matches(p.Text, @"[^。！？；\n]+[。！？；]?")) { var t = Norm.Replace(m.Value, ""); if (t.Length < 14) continue; var g = Grams(m.Value); int lead = m.Length - m.Value.TrimStart().Length; su.Add((p, m.Index + lead, m.Index + m.Length, t, g, g.Values.Sum())); if (su.Count > 6000) break; }
-        var inv = new Dictionary<string, List<int>>(); var used = new HashSet<int>(); bool pdf = d.Kind != Kind.Docx; int found = 0;
-        for (int i = 0; i < su.Count; i++)
+        var su = new List<(Para P, int A, int B, string T, string D, long[] G)>(); foreach (var p in text.Where(p => p.Cell == null && p.Outline == 0 && p.Region != "note")) foreach (Match m in Regex.Matches(p.Text, @"[^。！？；\n]+[。！？；]?")) { var t = Norm.Replace(m.Value, ""); if (t.Length < 14 || t.Length < 40 && !"。！？；".Contains(m.Value[^1])) continue; int lead = m.Length - m.Value.TrimStart().Length; su.Add((p, m.Index + lead, m.Index + m.Length, t, string.Concat(Regex.Matches(t, @"\d+").Select(Txt)), Keys(t))); }
+        // 相似度达到 72% 的两句，各自最少见的约 44% 片段中必有相同的一个：只对这些候选逐一比对，长文档也能很快完成
+        var df = new Dictionary<long, int>(); foreach (var x in su) foreach (var g in x.G) df[g] = df.GetValueOrDefault(g) + 1; var inv = new Dictionary<(string, long), List<int>>(); var used = new HashSet<int>(); bool pdf = d.Kind != Kind.Docx; int found = 0; var mark = new int[su.Count];
+        for (int i = 0; i < su.Count && found < 12; i++)
         {
-            var cnt = new Dictionary<int, int>(); foreach (var (g, n) in su[i].G) { if (inv.TryGetValue(g, out var l)) foreach (var j in l) cnt[j] = cnt.GetValueOrDefault(j) + Math.Min(n, su[j].G[g]); else inv[g] = l = []; l.Add(i); }
-            var best = cnt.Select(c => (J: c.Key, S: 2.0 * c.Value / (su[c.Key].N + su[i].N))).OrderByDescending(c => c.S).FirstOrDefault(); if (best.S < .72 || used.Contains(i) || found >= 12) continue; var (a, b) = (su[best.J], su[i]);
-            // 句式相同但数字、年份或地点不同的并列句不算重复
-            if (string.Concat(Regex.Matches(a.T, @"\d+").Select(Txt)) != string.Concat(Regex.Matches(b.T, @"\d+").Select(Txt))) continue; if (best.S < .999 && a.P != b.P && Math.Min(a.T.Length, b.T.Length) < 20) continue; used.Add(i); found++; bool same = a.T == b.T, para = a.P == b.P; var qa = Q(a.P, a.A, a.B); qa.Text = Cn.Clip(a.P.Text[a.A..a.B], 90); qa.Hit = null; var qb = Q(b.P, b.A, b.B); qb.Text = Cn.Clip(b.P.Text[b.A..b.B], 90); qb.Hit = null;
+            var me = su[i]; int n = me.G.Length; (int J, double S) best = (-1, 0); foreach (var g in me.G.OrderBy(g => df[g]).ThenBy(g => g).Take(n - (int)Math.Ceiling(.5625 * n) + 1))
+            {
+                if (inv.TryGetValue((me.D, g), out var l)) foreach (var j in l) { if (mark[j] == i + 1) continue; mark[j] = i + 1; var o = su[j].G; if (2.0 * Math.Min(n, o.Length) / (n + o.Length) < .72) continue; double z = 2.0 * Common(me.G, o) / (n + o.Length); if (z > best.S) best = (j, z); } else inv[(me.D, g)] = l = []; l.Add(i);
+            }
+            if (best.S < .72) continue; var (a, b) = (su[best.J], me);
+            // 句式相同但数字、年份不同的并列句不算重复（按 D 分组，不会成为候选）
+            if (best.S < .999 && a.P != b.P && Math.Min(a.T.Length, b.T.Length) < 20) continue; used.Add(i); found++; bool same = a.T == b.T, para = a.P == b.P; var qa = Q(a.P, a.A, a.B); qa.Text = Cn.Clip(a.P.Text[a.A..a.B], 90); qa.Hit = null; var qb = Q(b.P, b.A, b.B); qb.Text = Cn.Clip(b.P.Text[b.A..b.B], 90); qb.Hit = null;
             var x = New("dup", StepId.Ai, Sev.Advice, para ? "同一段落内容重复" : "不同位置内容重复", same ? "两处文字完全相同，可能是编辑时重复粘贴。请对照原文确认。" : $"两句话文字相似度为 {best.S * 100:0}%，可能是编辑时重复粘贴。这是本机比对得出的辅助判断，请对照原文确认。", "如确认重复，可删除后一处，保留前一处。", "内容完整性：重复内容，依据为上方两处原文", pdf ? FixMode.Manual : FixMode.Preview, qa, qb); x.Source = same ? Src.Rule : Src.Similar;
             if (!pdf) { var loc = new Loc(b.P.Id, b.A, b.B); x.Changes.Add(("修改前", loc, "删除", b.P.Text)); x.Before = Cn.Clip(b.P.Text[b.A..b.B], 40); x.After = "已删除"; x.FixedNote = "已删除重复句"; x.Order = 2; x.Apply = (k, dd) => Fix.Cut(k, dd, [loc]); } yield return x;
         }

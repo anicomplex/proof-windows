@@ -31,6 +31,6 @@
     <Page Include="UI/**/*.xaml" />
     <Compile Include="*.cs;Core/**/*.cs;Layout/**/*.cs;UI/**/*.cs" />
     <EmbeddedResource Include="Assets/samples/*" LogicalName="samples/%(Filename)%(Extension)" />
-    <Using Include="System.IO" /><Using Include="System.Net.Http" /><PackageReference Include="bblanchon.PDFium.Win32" Version="*" />
+    <Using Include="System.IO" /><Using Include="System.Net.Http" /><PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
   </ItemGroup>
 </Project>

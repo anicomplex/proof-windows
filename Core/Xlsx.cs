@@ -20,7 +20,7 @@ public static partial class Xlsx
         var ss = (k.TryXml("xl/sharedStrings.xml")?.Root?.Elements(S + "si") ?? []).Select(e => string.Concat(e.Descendants(S + "t").Where(t => t.Parent!.Name != S + "rPh").Select(t => t.Value))).ToList();
         var st = k.TryXml("xl/styles.xml")?.Root; var fonts = st?.Element(S + "fonts")?.Elements(S + "font").ToList() ?? []; var fills = st?.Element(S + "fills")?.Elements(S + "fill").ToList() ?? []; var xfs = st?.Element(S + "cellXfs")?.Elements(S + "xf").ToList() ?? [];
         var fmts = (st?.Element(S + "numFmts")?.Elements(S + "numFmt") ?? []).GroupBy(e => I(e, "numFmtId")).ToDictionary(g => g.Key, g => (string?)g.First().Attribute("formatCode") ?? ""); bool d1904 = (string?)wb.Element(S + "workbookPr")?.Attribute("date1904") is "1" or "true";
-        int pid = 0, tid = 0, si = -1;
+        int pid = 0, tid = 0, si = -1, raw = 0;
         foreach (var sh in wb.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
         {
             si++; var name = (string?)sh.Attribute("name") ?? ""; bool hid = (string?)sh.Attribute("state") is "hidden" or "veryHidden"; d.Sheets.Add((name, hid)); if (!rels.TryGetValue((string?)sh.Attribute(W.R + "id") ?? "", out var rel) || rel.Type == "chartsheet") continue;
@@ -37,6 +37,7 @@ public static partial class Xlsx
                     var p = new Para { Id = ++pid, Ref = Name(rn, cn), Sheet = si, StyleId = s, NumFmt = code }; string t = (string?)c.Attribute("t") ?? "n";
                     if (t == "s") p.Text = int.TryParse(v, out var ix) && ix < ss.Count ? ss[ix] : ""; else if (t == "inlineStr") p.Text = string.Concat(c.Descendants(S + "t").Select(q => q.Value)); else if (t == "b") p.Text = v == "1" ? "TRUE" : "FALSE"; else if (t is "str" or "e") p.Text = v;
                     else if (double.TryParse(v, NumberStyles.Any, CultureInfo.InvariantCulture, out var num)) { p.Num = num; p.IsDate = IsDate(code); p.Text = Show(num, code, d1904); }
+                    else if (v == "" && c.Element(S + "f") is { } fe) { p.Text = "=" + (fe.Value != "" ? fe.Value : "公式"); raw++; } // 没有保存计算结果的公式：显示公式本身，不当作空白
                     var fo = I(xf, "fontId") < fonts.Count ? fonts[I(xf, "fontId")] : null; var fi = I(xf, "fillId") is var q2 && q2 > 1 && q2 < fills.Count ? (string?)fills[q2].Descendants(S + "fgColor").FirstOrDefault()?.Attribute("rgb") : null; var al = xf?.Element(S + "alignment");
                     var fn = (string?)fo?.Element(S + "name")?.Attribute("val") ?? "宋体"; var f = new RunFmt { Ea = fn, Latin = fn, Size = F(fo?.Element(S + "sz"), "val", 11), B = fo?.Element(S + "b") is { } bb && (string?)bb.Attribute("val") != "0", I = fo?.Element(S + "i") != null, Color = (string?)fo?.Element(S + "color")?.Attribute("rgb") is { Length: 8 } rgb ? rgb[2..] : null };
                     p.Runs.Add(new() { Text = p.Text, F = f, Start = 0 }); p.P.Jc = (string?)al?.Attribute("horizontal") is { } ha ? ha is "center" or "centerContinuous" ? "center" : ha == "right" ? "right" : "left" : p.Num != null ? "right" : "left";
@@ -62,6 +63,7 @@ public static partial class Xlsx
         foreach (var n in k.Names.Where(n => n.StartsWith("xl/externalLinks/externalLink"))) foreach (var r in k.Rels(n).Values.Where(r => r.Ext)) d.Links.Add((r.Target, -1, "引用其他工作簿"));
         foreach (var n in k.Names.Where(n => Regex.IsMatch(n, @"^xl/(comments|threadedComments/threadedComment)\d*\.xml$"))) foreach (var c in k.TryXml(n)?.Root?.Descendants().Where(e => e.Name.LocalName is "comment" or "threadedComment") ?? [])
                 if (n.Contains("threaded") || !k.Names.Any(q => q.Contains("threadedComment"))) { var rf = (string?)c.Attribute("ref") ?? ""; d.Comments.Add(new(d.Comments.Count.ToString(), "", string.Concat(c.Descendants().Where(t => t.Name.LocalName is "t" || t.Name.LocalName == "text" && !t.HasElements).Select(t => t.Value)).Trim(), d.Paras.FirstOrDefault(p => p.Ref == rf)?.Id ?? -1, 0, 0)); }
+        if (raw > 0) d.Skipped.Add(new("部分公式的结果", $"{raw} 个公式没有保存计算结果，相关数字未核对。用 Excel 打开并保存一次后可完整检查"));
         if (d.Body.Count == 0 && d.Sheets.Count > 0 && d.Skipped.Count == 0) d.Skipped.Add(new("隐藏的工作表", "全部工作表均已隐藏，未检查内容"));
         return d;
     }

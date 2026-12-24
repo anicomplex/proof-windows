@@ -59,7 +59,7 @@ public sealed class MarkView : FrameworkElement
 /// <summary>文档预览：只创建可见的页面，长文档也能流畅滚动</summary>
 public sealed class DocView : Grid
 {
-    const double Gap = 20, Pad = 20; readonly ScrollViewer sv; readonly Canvas body = new() { HorizontalAlignment = HorizontalAlignment.Center }, ruler = new() { Width = 12, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 4, 11, 4) }; readonly Dictionary<int, (Border Sh, PageView P, MarkView M)> live = []; readonly Border props = new(); double[] top = [], left = []; double k = 1, head; DocLayout? lay; Doc? doc; Session? s; List<Mark> marks = []; List<(int Page, Rect R)[]> hits = []; int hit = -1; string query = "";
+    const double Gap = 20, Pad = 20; readonly ScrollViewer sv; readonly Canvas body = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top }, ruler = new() { Width = 12, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 4, 11, 4) }; readonly Dictionary<int, (Border Sh, PageView P, MarkView M)> live = []; readonly Border props = new(); double[] top = [], left = []; double k = 1, head; DocLayout? lay; Doc? doc; Session? s; List<Mark> marks = []; List<(int Page, Rect R)[]> hits = []; int hit = -1; string query = "";
     public Action<int>? OnPage; public Action<double>? OnZoom; public Action<int>? OnHits; int page = 1; public double Fit { get; private set; } = 1; public double Real => k * 72 / 96; (string? Id, int Q, int Page)? want;
     public DocView()
     {
@@ -128,11 +128,11 @@ public sealed class DocView : Grid
 /// <summary>缩略图列表，同样只绘制可见的部分</summary>
 public sealed class Thumbs : Grid
 {
-    readonly ScrollViewer sv; readonly Canvas body = new(); readonly Dictionary<int, FrameworkElement> live = []; Session? s; DocLayout? lay; int page = 1; double cw, ch, tw; int cols; List<Mark> marks = [];
+    readonly ScrollViewer sv; readonly Canvas body = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; readonly Dictionary<int, FrameworkElement> live = []; Session? s; DocLayout? lay; int page = 1; double cw, ch, tw; int cols; List<Mark> marks = [];
     public Thumbs() { sv = Ui.Scroll(body); Children.Add(sv); sv.ScrollChanged += (_, _) => View(); sv.SizeChanged += (_, _) => View(); }
     public void Show(Session x, int pg)
     {
-        s = x; bool move = pg != page || lay != x.Lay; page = pg; lay = x.Lay; marks = Marks.Of(x, lay, x.Doc); live.Clear(); body.Children.Clear(); if (lay.Pages.Count == 0) return; bool land = lay.Pages[0].W > lay.Pages[0].H; cols = land ? 1 : 2; tw = land ? 180 : 84; ch = lay.Pages.Max(p => p.H / p.W) * tw + 30; cw = 204.0 / cols; body.Width = 204; body.Height = (lay.Pages.Count + cols - 1) / cols * ch + 8; if (move) { double y = (page - 1) / cols * ch; if (y < sv.VerticalOffset) sv.ScrollToVerticalOffset(y); else if (y + ch > sv.VerticalOffset + sv.ViewportHeight) sv.ScrollToVerticalOffset(y + ch - sv.ViewportHeight); } View();
+        s = x; bool move = pg != page || lay != x.Lay; page = pg; lay = x.Lay; marks = Marks.Of(x, lay, x.Doc); live.Clear(); body.Children.Clear(); if (lay.Pages.Count == 0) return; bool land = lay.Pages[0].W > lay.Pages[0].H; cols = land ? 1 : 2; tw = land ? 180 : 84; ch = lay.Pages.Max(p => p.H / p.W) * tw + 30; cw = 204.0 / cols; body.Width = 204; body.Height = (lay.Pages.Count + cols - 1) / cols * ch + 8; if (move && sv.ViewportHeight > 10) { double y = (page - 1) / cols * ch; if (y < sv.VerticalOffset) sv.ScrollToVerticalOffset(y); else if (y + ch > sv.VerticalOffset + sv.ViewportHeight) sv.ScrollToVerticalOffset(y + ch - sv.ViewportHeight); } View();
     }
     void View()
     {
