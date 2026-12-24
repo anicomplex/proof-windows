@@ -78,15 +78,15 @@ public sealed partial class Checker
         var secs = new List<string>(); bool cell = false;
         foreach (var q in i.Quotes)
         {
-            var c = q.Loc; var tail = q.Tail; if (c.Special is { } sp) { if (sp == "props") { q.Page = 0; q.Label = "文件 › 信息 › 属性"; } else if (sp.StartsWith("page:")) { q.Page = int.Parse(sp[5..]); q.Label = $"第 {q.Page} 页" + (tail != "" ? " · " + tail : ""); } else { q.Page = d.Kind == Kind.Xlsx ? 1 : 0; q.Label = tail != "" ? tail : "工作表标签"; } continue; }
+            var c = q.Loc; var tail = q.Tail; if (c.Special is { } sp) { if (sp == "ref") { q.Page = 0; q.Label = tail; } else if (sp == "props") { q.Page = 0; q.Label = "文件 › 信息 › 属性"; } else if (sp.StartsWith("page:")) { q.Page = int.Parse(sp[5..]); q.Label = $"第 {q.Page} 页" + (tail != "" ? " · " + tail : ""); } else { q.Page = d.Kind == Kind.Xlsx ? 1 : 0; q.Label = tail != "" ? tail : "工作表标签"; } continue; }
             if (c.Table >= 0) { q.Page = lay.TablePage(c.Table, c.Row); q.Label = $"第 {q.Page} 页 · {(tail != "" ? tail : d.T(c.Table)?.Section)}"; continue; }
             var p = d.P(c.Para); if (p == null) continue; q.Page = lay.PageOf(c.Para, c.Start);
             if (d.Kind == Kind.Xlsx) { cell = true; var lab = tail != "" ? tail : ""; q.Label = $"单元格 {p.Ref}" + (lab != "" ? " · " + lab : ""); if (d.Sheets.Count(x => !x.Hidden) > 1) q.Label = p.Section + "!" + q.Label[4..]; secs.Add(p.Ref!); }
             else q.Label = (d.Kind == Kind.Pptx ? $"第 {q.Page} 张" : $"第 {q.Page} 页") + (tail != "" ? " · " + tail : p.Region == "note" ? " · 脚注" : p.Section != "" && !p.Section.StartsWith("第 ") ? " · " + p.Section : "");
         }
         if (i.Quotes.Count == 0) { i.Page = 0; i.Where = "全文"; return; }
-        i.Page = i.Quotes[0].Page; var pg = i.Quotes.Select(q => q.Page).Distinct().Order().ToList(); var u = d.Kind == Kind.Pptx ? "张" : "页";
-        i.Where = i.Quotes[0].Loc.Special is { } z && !z.StartsWith("page:") ? z == "props" ? "文件属性" : d.Kind == Kind.Xlsx ? "工作簿结构" : "文件结构" : cell ? $"{d.P(i.Quotes[0].Loc.Para)?.Section} · {string.Join("、", secs.Distinct().Take(3))}{(secs.Distinct().Count() > 3 ? " 等" : "")}" : pg.Count == 1 ? i.Quotes[0].Label : pg.Count == 2 ? $"第 {pg[0]} {u} · 第 {pg[1]} {u}" : $"第 {string.Join("、", pg.Take(4))} {u}{(pg.Count > 4 ? $"等 {pg.Count} 处" : "")}";
+        var own = i.Quotes.Where(q => q.Loc.Special != "ref").ToList(); if (own.Count == 0) { i.Page = 0; i.Where = "依据文件要求"; return; } i.Page = own[0].Page; var pg = own.Select(q => q.Page).Distinct().Order().ToList(); var u = d.Kind == Kind.Pptx ? "张" : "页";
+        i.Where = own[0].Loc.Special is { } z && !z.StartsWith("page:") ? z == "props" ? "文件属性" : d.Kind == Kind.Xlsx ? "工作簿结构" : "文件结构" : cell ? $"{d.P(own[0].Loc.Para)?.Section} · {string.Join("、", secs.Distinct().Take(3))}{(secs.Distinct().Count() > 3 ? " 等" : "")}" : pg.Count == 1 ? own[0].Label : pg.Count == 2 ? $"第 {pg[0]} {u} · 第 {pg[1]} {u}" : $"第 {string.Join("、", pg.Take(4))} {u}{(pg.Count > 4 ? $"等 {pg.Count} 处" : "")}";
     }
 
     /* ══ 版式 ══ */
@@ -240,8 +240,8 @@ public sealed partial class Checker
         if (Ref == null) yield break; var all = string.Join("\n", live.Select(p => p.Text)); var files = Folder != null && Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder).Select(Path.GetFileNameWithoutExtension).ToList() : [];
         foreach (var r in Ref.Rules.Where(r => r.Type == "attach" && Ref.Confirmed.Contains(r.Id))) foreach (var n in r.Args.GetValueOrDefault("names", "").Split('、', StringSplitOptions.RemoveEmptyEntries))
             {
-                var core = Regex.Replace(n, "^(科技|项目|相关|有关)", ""); bool men = all.Contains(core), file = files.Any(f => f!.Contains(core)); if (men && file) continue; var q = new Quote { Loc = new(Special: "page:1"), Text = r.Source, Hit = n, Tail = "依据文件原文" };
-                var p = men ? live.LastOrDefault(x => x.Text.Contains(core)) : null; var i = New("attach", StepId.Attach, men ? Sev.Advice : Sev.Normal, men ? $"未找到附件文件：{n}" : $"未提及要求的附件：{n}", men ? $"正文提到“{n}”，但文档所在文件夹中没有找到名称相近的文件。" : $"依据文件要求提供“{n}”，正文和附件清单中都没有找到。", "请核对附件是否已备齐。依据文件由程序自动读取，可能理解有误，以原文为准。", $"内容完整性：{Ref.Name}", FixMode.Manual, p != null ? [q, Q(p, p.Text.IndexOf(core), p.Text.IndexOf(core) + core.Length)] : [q]); i.Compare = false; yield return i;
+                var core = Regex.Replace(n, "^(科技|项目|相关|有关)", ""); bool men = all.Contains(core), file = files.Any(f => f!.Contains(core)); if (men && file) continue; var q = new Quote { Loc = new(Special: "ref"), Text = r.Source, Hit = n, Tail = "依据文件原文" }; var soft = r.Args.GetValueOrDefault("soft", ""); if (soft != "" && Regex.Split(r.Source, "[；;。]").FirstOrDefault(x => x.Contains(n))?.Contains(soft) != true) soft = "";
+                var p = men ? live.LastOrDefault(x => x.Text.Contains(core)) : null; var i = New("attach", StepId.Attach, men ? Sev.Advice : Sev.Normal, men ? $"未找到附件文件：{n}" : $"未提及要求的附件：{n}", (men ? $"正文提到“{n}”，但文档所在文件夹中没有找到名称相近的文件。" : $"依据文件要求提供“{n}”，正文和附件清单中都没有找到。") + (soft != "" ? $"依据原文写有“{soft}”，是否必备需要您判断。" : ""), "请核对附件是否已备齐。依据文件由程序自动读取，可能理解有误，以原文为准。", $"内容完整性：{Ref.Name}", FixMode.Manual, p != null ? [Q(p, p.Text.IndexOf(core), p.Text.IndexOf(core) + core.Length), q] : [q]); i.Compare = false; yield return i;
             }
     }
 }
