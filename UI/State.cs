@@ -58,14 +58,14 @@ public static class S
     public static FileRef? File; public static string Scheme = "general"; public static bool Auto = true; public static string? Ref; public static RunState? Run; public static Session? Doc; public static string? Active; public static string Filter = "all"; public static double Zoom; public static string SchemeSel = "research", TplSel = "";
     public static List<BRow> Batch = []; public static string BatchState = "idle", BatchScheme = "general"; public static List<Toast> Toasts = []; public static bool Over;
     /// <summary>定位请求：Issue 与第几处引文，或页码</summary>
-    public static event Action<string?, int, int>? Goto; public static event Action? Changed; static bool queued;
+    public static event Action<string?, int, int>? Goto; public static event Action? Changed, Toasted; static bool queued;
     public static void Touch() { if (queued) return; queued = true; Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => { queued = false; Changed?.Invoke(); }); }
     static DispatcherTimer? saver; public static void Save() { saver ??= NewSaver(); saver.Stop(); saver.Start(); } static bool warned; public static void Flush() { saver?.Stop(); if (!Storage.Save(D) && !warned) { warned = true; Say("设置与记录暂时无法保存到本机，请检查磁盘空间与权限", "warn"); } }
     static DispatcherTimer NewSaver() { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; t.Tick += (_, _) => Flush(); return t; }
 
     /* ── 提示 ── */
-    public static void Say(string text, string? tone = null, string? act = null, Action? go = null) { Toasts.RemoveAll(t => { if (t.Act == null) return false; t.T.Stop(); return true; }); while (Toasts.Count > 1) { Toasts[0].T.Stop(); Toasts.RemoveAt(0); } var x = new Toast { Text = text, Tone = tone, Act = act, Go = go, T = new() { Interval = TimeSpan.FromSeconds(act != null ? 6 : 3.8) } }; x.T.Tick += (_, _) => Drop(x); x.T.Start(); Toasts.Add(x); Touch(); }
-    public static void Drop(Toast t) { t.T.Stop(); Toasts.Remove(t); Touch(); }
+    public static void Say(string text, string? tone = null, string? act = null, Action? go = null) { Toasts.RemoveAll(t => { if (t.Act == null) return false; t.T.Stop(); return true; }); while (Toasts.Count > 1) { Toasts[0].T.Stop(); Toasts.RemoveAt(0); } var x = new Toast { Text = text, Tone = tone, Act = act, Go = go, T = new() { Interval = TimeSpan.FromSeconds(act != null ? 6 : 3.8) } }; x.T.Tick += (_, _) => Drop(x); x.T.Start(); Toasts.Add(x); Toasted?.Invoke(); }
+    public static void Drop(Toast t) { t.T.Stop(); Toasts.Remove(t); Toasted?.Invoke(); }
     public static void Nav(Pg p) { if (Page != p) From = Page; Page = p; Touch(); }
 
     /* ── 方案 ── */

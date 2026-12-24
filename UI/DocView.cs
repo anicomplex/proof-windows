@@ -112,7 +112,7 @@ public sealed class DocView : Grid
     static readonly DependencyProperty Y = DependencyProperty.Register("ScrollY", typeof(double), typeof(DocView), new(0.0, (d, e) => ((DocView)d).sv.ScrollToVerticalOffset((double)e.NewValue)));
     void To(double y, double? x)
     {
-        y = Math.Clamp(y, 0, Math.Max(0, sv.ScrollableHeight)); if (x is { } v) sv.ScrollToHorizontalOffset(v); double at = sv.VerticalOffset; BeginAnimation(Y, null); if (!Ui.Motion || Math.Abs(y - at) > 6000 || Math.Abs(y - at) < 2) { sv.ScrollToVerticalOffset(y); return; } var a = new DoubleAnimation(at, y, TimeSpan.FromMilliseconds(Math.Min(420, 160 + Math.Abs(y - at) / 12))) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop }; a.Completed += (_, _) => sv.ScrollToVerticalOffset(y); BeginAnimation(Y, a);
+        y = Math.Clamp(y, 0, Math.Max(0, sv.ScrollableHeight)); if (x is { } v) sv.ScrollToHorizontalOffset(v); double at = sv.VerticalOffset; BeginAnimation(Y, null); if (Math.Abs(y - at) > 900) sv.ScrollToVerticalOffset(at = y - Math.Sign(y - at) * 320); if (!Ui.Motion || Math.Abs(y - at) < 2) { sv.ScrollToVerticalOffset(y); return; } var a = new DoubleAnimation(at, y, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop }; a.Completed += (_, _) => sv.ScrollToVerticalOffset(y); BeginAnimation(Y, a);
     }
     public void ZoomChanged() => Layout();
     /* ── 查找 ── */
