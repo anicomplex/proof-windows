@@ -36,12 +36,15 @@ public static class Native
             {
                 if (Type.GetTypeFromProgID(id) is not { } t) continue; var th = new Thread(() =>
                 {
-                    dynamic? app = null; try
+                    dynamic? app = null; bool own = false; object? al = null, sec = null; try
                     {
-                        app = Activator.CreateInstance(t); if (app == null) return; try { app.DisplayAlerts = kind == Kind.Xlsx ? (object)false : kind == Kind.Pptx ? 1 : 0; app.AutomationSecurity = 3; } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                        app = Activator.CreateInstance(t); if (app == null) return;
+                        // PowerPoint 与 WPS 只有一个进程：可能连到用户正在使用的窗口。只有它原本不可见且没有打开任何文件时，才算由交稿启动，用后退出
+                        try { int n = kind == Kind.Docx ? app.Documents.Count : kind == Kind.Xlsx ? app.Workbooks.Count : app.Presentations.Count; own = n == 0 && System.Convert.ToInt32(app.Visible) == 0; al = app.DisplayAlerts; sec = app.AutomationSecurity; } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException) { }
+                        try { app.DisplayAlerts = kind == Kind.Xlsx ? (object)false : kind == Kind.Pptx ? 1 : 0; app.AutomationSecurity = 3; } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
                         if (kind == Kind.Docx) { var d = app.Documents.Open(a, false, true, false, "-"); d.SaveAs2(b, 16); d.Close(false); } else if (kind == Kind.Xlsx) { var d = app.Workbooks.Open(a, 0, true, Type.Missing, "-"); d.SaveAs(b, 51); d.Close(false); } else { var d = app.Presentations.Open(a, -1, 0, 0); d.SaveAs(b, 24); d.Close(); }
                     }
-                    catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or MissingMethodException or System.Reflection.TargetInvocationException) { } finally { if (app != null) { try { app.Quit(); } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { } Marshal.FinalReleaseComObject(app); } }
+                    catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or MissingMethodException or System.Reflection.TargetInvocationException) { } finally { if (app != null) { try { if (own) app.Quit(); else { if (al != null) app.DisplayAlerts = (dynamic)al; if (sec != null) app.AutomationSecurity = (dynamic)sec; } } catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { } Marshal.FinalReleaseComObject(app); } }
                 }) { IsBackground = true }; th.SetApartmentState(ApartmentState.STA); th.Start(); if (!th.Join(TimeSpan.FromSeconds(60))) throw new BadFileException("转换旧格式超时", "请在原软件中打开，另存为 docx、xlsx 或 pptx 后重新选择。"); if (File.Exists(b)) { res = File.ReadAllBytes(b); break; }
             }
             return res;
